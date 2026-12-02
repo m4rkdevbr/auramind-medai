@@ -1,0 +1,44 @@
+# Everything runs on your machine: PostgreSQL + pgvector, Ollama and the API.
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: auramind
+      POSTGRES_PASSWORD: auramind
+      POSTGRES_DB: auramind
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U auramind"]
+      interval: 5s
+      retries: 10
+
+  ollama:
+    image: ollama/ollama:latest
+    ports: ["11434:11434"]
+    volumes: [ollama:/root/.ollama]
+
+  # Downloads the chat and embedding models once, then exits.
+  models:
+    image: ollama/ollama:latest
+    depends_on: [ollama]
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: ["sh", "-c", "ollama pull llama3.1:8b && ollama pull nomic-embed-text"]
+
+  api:
+    build: .
+    depends_on:
+      db: { condition: service_healthy }
+      models: { condition: service_completed_successfully }
+    environment:
+      AURAMIND_LLM_PROVIDER: ollama
+      AURAMIND_EMBEDDINGS_PROVIDER: ollama
+      AURAMIND_OLLAMA_URL: http://ollama:11434
+      AURAMIND_VECTOR_STORE: pgvector
+      AURAMIND_DATABASE_URL: postgresql://auramind:auramind@db:5432/auramind
+    ports: ["8000:8000"]
+
+volumes:
+  pgdata:
+  ollama:

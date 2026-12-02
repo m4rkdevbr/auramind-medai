@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: auramind
+          POSTGRES_PASSWORD: auramind
+          POSTGRES_DB: auramind
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U auramind"
+          --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+        env:
+          AURAMIND_TEST_DATABASE_URL: postgresql://auramind:auramind@localhost:5432/auramind
